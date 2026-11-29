@@ -30,6 +30,7 @@ Status: **design settled** (grilling complete, 2026-11-29).
 - Viewport meta includes `interactive-widget=resizes-content` so fixed-bottom UI stays above the Android keyboard.
 - Input attributes: `autocapitalize="sentences"`. Spellcheck off on desktop, on for touch devices (`(pointer: coarse)`), because Android keyboards drop autocorrect and suggestions when `spellcheck="false"`. `autocorrect="off"` on desktop only.
 - No placeholder. Tab keeps its default focus-moving behaviour.
+- No `text-wrap: pretty`: Safari re-balances the whole paragraph, so earlier lines shift while typing. Tried and rejected.
 - Autofocus on desktop only (on mobile it would pop the keyboard).
 
 ## Persistence
