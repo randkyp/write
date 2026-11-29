@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write · tests</title>
+<style>
+  body { font: 15px/1.5 ui-monospace, monospace; margin: 2rem; background: #fff; color: #111; }
+  .pass { color: #0a7a2f; } .fail { color: #c00; white-space: pre-wrap; }
+  #summary { font-weight: bold; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<div id="summary">Running…</div>
+<div id="out"></div>
+<script type="module">
+import { encode, decode } from './link.js';
+import { block, cut, duplicate, moveUp, moveDown, apply } from './lines.js';
+import { readText, toDisk, suggestedName, hash } from './file.js';
+
+const out = document.getElementById('out');
+let passed = 0, failed = 0;
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+async function test(name, fn) {
+  try { await fn(); passed++; out.insertAdjacentHTML('beforeend', `<div class="pass">✓ ${name}</div>`); }
+  catch (e) { failed++; const d = document.createElement('div'); d.className = 'fail'; d.textContent = `✗ ${name}\n  ${e.message}`; out.append(d); }
+}
+function expect(actual, expected, label = '') {
+  if (!eq(actual, expected)) throw new Error(`${label}expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+// Helper: run a line op on text where "|" marks the caret, or "[" "]" a selection.
+// Returns the resulting text with the new caret/selection marked the same way.
+function op(fn, marked) {
+  let s = marked.indexOf('['), e;
+  let value;
+  if (s >= 0) { e = marked.indexOf(']') - 1; value = marked.replace('[', '').replace(']', ''); }
+  else { s = e = marked.indexOf('|'); value = marked.replace('|', ''); }
+  const edit = fn(value, s, e);
+  if (!edit) return { text: marked, edit: null };
+  const next = apply(value, edit);
+  const text = edit.selStart === edit.selEnd
+    ? next.slice(0, edit.selStart) + '|' + next.slice(edit.selStart)
+    : next.slice(0, edit.selStart) + '[' + next.slice(edit.selStart, edit.selEnd) + ']' + next.slice(edit.selEnd);
+  return { text, edit };
+}
+
+// ---- Share link Payload ----
+const samples = {
+  empty: '',
+  ascii: 'Hello, world.\nSecond line.',
+  emoji: 'Writing 🧡✍️ with family 👨‍👩‍👧 and flags 🇮🇩',
+  indonesian: 'Selamat pagi! Saya sedang menulis sesuatu yang panjang—café, naïve, “kutipan”, Ærø, 東京.',
+  crlfLike: 'a\r\nb\rc',
+};
+for (const [name, text] of Object.entries(samples)) {
+  await test(`link round-trips ${name}`, async () => {
+    const payload = await encode(text);
+    if (!payload.startsWith('1.')) throw new Error('missing version tag');
+    if (!/^[A-Za-z0-9_.-]*$/.test(payload)) throw new Error('payload not URL-safe');
+    expect(await decode(payload), { ok: true, text });
+  });
+}
+await test('link round-trips a long document (200k chars)', async () => {
+  const para = 'Ini adalah paragraf panjang tentang menulis dengan tenang. ';
+  const text = Array.from({ length: 3400 }, (_, i) => para + i).join('\n');
+  const payload = await encode(text);
+  expect((await decode(payload)).text === text, true);
+});
+await test('prose compresses to well under 1 link char per text char', async () => {
+  const text = 'The quick brown fox jumps over the lazy dog, and then writes a long letter home about it. '.repeat(30);
+  const payload = await encode(text);
+  if (payload.length > text.length * 0.7) throw new Error(`ratio ${payload.length / text.length}`);
+});
+await test('truncated link is reported as damaged', async () => {
+  const payload = await encode('Some text that is long enough to be truncated meaningfully. '.repeat(20));
+  for (const keep of [0.25, 0.5, 0.9]) {
+    const r = await decode(payload.slice(0, Math.floor(payload.length * keep)));
+    expect(r, { ok: false, reason: 'damaged' }, `keep ${keep}: `);
+  }
+});
+await test('garbage, missing tag and bad characters are damaged', async () => {
+  expect(await decode('hello'), { ok: false, reason: 'damaged' });
+  expect(await decode('1.not base64!'), { ok: false, reason: 'damaged' });
+  expect(await decode('1.AAAA'), { ok: false, reason: 'damaged' });
+  expect(await decode(''), { ok: false, reason: 'damaged' });
+});
+await test('unknown version is reported as such', async () => {
+  expect(await decode('2.abc'), { ok: false, reason: 'version' });
+});
+
+// ---- Line operations ----
+await test('block: caret in middle line', () => expect(block('a\nbc\nd', 3, 3), { start: 2, end: 4 }));
+await test('block: caret at 0 with leading empty line', () => expect(block('\nabc', 0, 0), { start: 0, end: 0 }));
+await test('block: selection ending right after a newline excludes next line', () =>
+  expect(block('aa\nbb\ncc', 0, 3), { start: 0, end: 2 }));
+await test('block: selection across lines', () => expect(block('aa\nbb\ncc', 1, 4), { start: 0, end: 5 }));
+
+await test('cut middle line', () => {
+  const r = op(cut, 'one\ntw|o\nthree');
+  expect(r.text, 'one\n|three'); expect(r.edit.clipboard, 'two\n');
+});
+await test('cut first line', () => expect(op(cut, 'o|ne\ntwo').text, '|two'));
+await test('cut last line without trailing newline removes preceding newline', () => {
+  const r = op(cut, 'one\ntwo\nthr|ee');
+  expect(r.text, 'one\n|two'); expect(r.edit.clipboard, 'three\n');
+});
+await test('cut only line', () => {
+  const r = op(cut, 'on|ly'); expect(r.text, '|'); expect(r.edit.clipboard, 'only\n');
+});
+await test('cut empty line in the middle', () => {
+  const r = op(cut, 'a\n|\nb'); expect(r.text, 'a\n|b'); expect(r.edit.clipboard, '\n');
+});
+await test('cut empty last line', () => {
+  const r = op(cut, 'a\nb\n|'); expect(r.text, 'a\n|b'); expect(r.edit.clipboard, '\n');
+});
+await test('cut leading empty line', () => expect(op(cut, '|\nabc').text, '|abc'));
+await test('cut on empty buffer does nothing', () => expect(op(cut, '|').edit, null));
+await test('cut selection spanning lines', () => {
+  const r = op(cut, 'a\nb[b\nc]c\nd'); expect(r.text, 'a\n|d'); expect(r.edit.clipboard, 'bb\ncc\n');
+});
+await test('cut is a pure deletion (single delete edit)', () => {
+  const r = op(cut, 'x\ny|y\nz'); expect(r.edit.text, '');
+});
+
+await test('duplicate puts caret on the copy, same column', () =>
+  expect(op(duplicate, 'one\ntw|o\nthree').text, 'one\ntwo\ntw|o\nthree'));
+await test('duplicate last line', () => expect(op(duplicate, 'a\nb|').text, 'a\nb\nb|'));
+await test('duplicate empty line', () => expect(op(duplicate, 'a\n|\nb').text, 'a\n\n|\nb'));
+await test('duplicate selection block keeps selection on the copy', () =>
+  expect(op(duplicate, '[a\nb]\nc').text, 'a\nb\n[a\nb]\nc'));
+await test('duplicate on empty buffer', () => expect(op(duplicate, '|').text, '\n|'));
+
+await test('move up', () => expect(op(moveUp, 'one\ntw|o\nthree').text, 'tw|o\none\nthree'));
+await test('move down', () => expect(op(moveDown, 'one\ntw|o\nthree').text, 'one\nthree\ntw|o'));
+await test('move up at top does nothing', () => expect(op(moveUp, 'o|ne\ntwo').edit, null));
+await test('move down at bottom does nothing', () => expect(op(moveDown, 'one\nt|wo').edit, null));
+await test('move block up keeps selection', () =>
+  expect(op(moveUp, 'x\n[a\nb]\ny').text, '[a\nb]\nx\ny'));
+await test('move block down keeps selection', () =>
+  expect(op(moveDown, 'x\n[a\nb]\ny').text, 'x\ny\n[a\nb]'));
+await test('move empty line down', () => expect(op(moveDown, '|\na\nb').text, 'a\n|\nb'));
+await test('move up past an empty line', () => expect(op(moveUp, 'a\n\nb|').text, 'a\nb|\n'));
+await test('move down into trailing empty line', () => expect(op(moveDown, 'a|\n').text, '\na|'));
+
+// ---- File helpers ----
+await test('readText strips BOM and detects CRLF', () =>
+  expect(readText('﻿a\r\nb\r\n'), { text: 'a\nb\n', eol: '\r\n' }));
+await test('readText keeps LF files as LF', () => expect(readText('a\nb'), { text: 'a\nb', eol: '\n' }));
+await test('toDisk restores CRLF', () => expect(toDisk('a\nb\n', '\r\n'), 'a\r\nb\r\n'));
+await test('toDisk leaves LF and adds no trailing newline', () => expect(toDisk('a\nb', '\n'), 'a\nb'));
+await test('suggestedName from first line', () =>
+  expect(suggestedName('A quiet place to write\nmore'), 'a-quiet-place-to-write.txt'));
+await test('suggestedName strips accents', () =>
+  expect(suggestedName('Café naïve résumé'), 'cafe-naive-resume.txt'));
+await test('suggestedName caps at ~40 chars on a word boundary', () => {
+  const n = suggestedName('This is a really very long first line that keeps going and going');
+  if (n.length > 44) throw new Error(n);
+  expect(n, 'this-is-a-really-very-long-first-line.txt');
+});
+await test('suggestedName falls back to the date', () =>
+  expect(suggestedName('\nbody', new Date(2026, 10, 29)), '2026-11-29.txt'));
+await test('suggestedName falls back to the date for emoji-only line', () =>
+  expect(suggestedName('🧡🧡', new Date(2026, 0, 5)), '2026-01-05.txt'));
+await test('hash differs for different text and is stable', () => {
+  expect(hash('abc'), hash('abc')); if (hash('abc') === hash('abd')) throw new Error('collision');
+});
+
+document.getElementById('summary').textContent = `${passed} passed, ${failed} failed`;
+document.getElementById('summary').className = failed ? 'fail' : 'pass';
+document.title = `${failed ? '✗' : '✓'} ${passed}/${passed + failed} · Write tests`;
+</script>
+</body>
+</html>
