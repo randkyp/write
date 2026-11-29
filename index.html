@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Write</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfaf7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161616">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<textarea id="text" aria-label="Text" autocapitalize="sentences" spellcheck="false" autocorrect="off"></textarea>
+
+<div id="menu">
+  <div id="popover" role="menu" aria-label="Menu" hidden>
+    <button type="button" role="menuitem" data-action="link">Copy as link<kbd data-keys="shift+L"></kbd></button>
+    <button type="button" role="menuitem" data-action="open">Open…<kbd data-keys="O"></kbd></button>
+    <button type="button" role="menuitem" data-action="save">Save…<kbd data-keys="S"></kbd></button>
+    <button type="button" role="menuitem" data-action="restore" hidden>Restore previous</button>
+    <div id="count"></div>
+  </div>
+  <button type="button" id="menu-button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    <span id="dot" hidden></span>
+  </button>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
