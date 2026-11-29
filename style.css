@@ -68,6 +68,7 @@ body {
   background: transparent;
   color: inherit;
   caret-color: var(--accent);
+  caret-animation: manual; /* no blinking, where supported */
   font: 400 19px/1.6 var(--font);
   padding: 10vh max(24px, calc((100% - 68ch) / 2)) 6rem;
 }

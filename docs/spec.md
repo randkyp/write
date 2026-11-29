@@ -25,7 +25,7 @@ Status: **design settled** (grilling complete, 2026-11-29).
 - A plain `<textarea>`, the only element on screen apart from the menu and transient toasts.
 - Font: Source Sans 3 Regular (400) only, self-hosted woff2, subset Latin + Latin Extended, `font-display: swap`. Body ~18–19px on desktop, tuned on a phone.
 - Theme: automatic light/dark via `prefers-color-scheme`. No toggle.
-- Caret: `caret-color` `#e84700` (light) / `#ff6a2b` (dark). The same orange is the only accent, used sparingly (focus ring, menu active state, open-file dot).
+- Caret: steady, not blinking (`caret-animation: manual`; browsers without support still blink, and faking a caret isn't worth it). `caret-color` `#e84700` (light) / `#ff6a2b` (dark). The same orange is the only accent, used sparingly (focus ring, menu active state, open-file dot).
 - Layout: full width with comfortable side padding on mobile; centred column of ~65–75 characters on desktop. Bottom padding so text never sits under the menu button.
 - Viewport meta includes `interactive-widget=resizes-content` so fixed-bottom UI stays above the Android keyboard.
 - Input attributes: `autocapitalize="sentences"`. Spellcheck off on desktop, on for touch devices (`(pointer: coarse)`), because Android keyboards drop autocorrect and suggestions when `spellcheck="false"`. `autocorrect="off"` on desktop only.
