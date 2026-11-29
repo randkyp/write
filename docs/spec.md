@@ -37,6 +37,7 @@ Status: **design settled** (grilling complete, 2026-11-29).
 - Autosave of the **Buffer** to localStorage, so nothing is lost on reload or crash.
 - Caret and scroll position are saved and restored on reload.
 - `navigator.storage.persist()` is requested to reduce eviction risk.
+- The **Buffer** is per browser. A **Share link** lands in whichever browser opens it (on Android, the default browser), so the app should be installed from that same browser.
 - Multiple tabs: when another tab saves, a background tab adopts the new text (`storage` event), so there is only ever one **Buffer**. The background tab loses its undo history; acceptable.
 
 ## Keyboard shortcuts
